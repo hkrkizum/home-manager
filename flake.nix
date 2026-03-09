@@ -76,6 +76,8 @@
                 user.name = "Home Manager Config Author";
                 user.email = "you@example.com";
 
+                credential.helper = "/mnt/c/Program Files/Git/mingw64/bin/git-credential-manager.exe";
+
                 init.defaultBranch = "main";
                 pull.rebase = false;
                 push.autoSetupRemote = true;
