@@ -1,11 +1,11 @@
 {
-  description = "Home Manager on WSL2 with git/zsh/volta/pixi/rig/podman/modern CLI";
+  description = "Home Manager on WSL2 with git/nushell/mise/pixi/rig/podman/modern CLI";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.11";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     home-manager = {
-      url = "github:nix-community/home-manager/release-25.11";
+      url = "github:nix-community/home-manager/master";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
