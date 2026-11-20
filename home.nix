@@ -1,4 +1,6 @@
 {
+  config,
+  lib,
   pkgs,
   username,
   homeDirectory,
@@ -9,6 +11,20 @@
   ...
 }:
 
+let
+  editor = "hx";
+  miseUsageSpec = pkgs.runCommand "mise.usage" { } ''
+    ${lib.getExe config.programs.mise.package} usage > "$out"
+  '';
+  shellVariables = {
+    BAT_PAGER = "less -RF";
+    EDITOR = editor;
+    VISUAL = editor;
+    PAGER = "bat";
+    PNPM_HOME = "${homeDirectory}/.local/share/pnpm";
+    DOCKER_HOST = "unix:///run/user/1000/podman/podman.sock";
+  };
+in
 {
   home.username = username;
   home.homeDirectory = homeDirectory;
@@ -26,6 +42,7 @@
     unzip
     zip
     jq
+    nufmt
     tree
     dust
     procs
@@ -37,7 +54,6 @@
     nixfmt
 
     # version / environment managers
-    volta
     pixi
     rig
 
@@ -75,7 +91,7 @@
       pull.ff = true;
       merge.ff = false;
       push.autoSetupRemote = true;
-      core.editor = "vim";
+      core.editor = editor;
       color.ui = true;
 
       alias = {
@@ -99,81 +115,90 @@
   };
 
   # ----------------------------
-  # zsh
+  # Nushell
   # ----------------------------
-  programs.zsh = {
-    enable = true;
-    enableCompletion = true;
-    autosuggestion.enable = true;
-    syntaxHighlighting.enable = true;
+  # standalone Home Manager on WSL: Bash reads the login environment before starting Nu.
+  home.file.".bash_profile".text = ''
+    if [[ -r ~/.bash_login ]]; then
+      . ~/.bash_login
+    elif [[ -r ~/.profile ]]; then
+      . ~/.profile
+    fi
+    if [[ $- == *i* && -t 0 && -z ''${BASH_EXECUTION_STRING+x} ]]; then
+      . "${config.home.sessionVariablesPackage}/etc/profile.d/hm-session-vars.sh"
+      exec "${lib.getExe config.programs.nushell.package}" --login
+    fi
+  '';
 
-    history = {
-      size = 10000;
-      save = 10000;
-      ignoreDups = true;
-      ignoreSpace = true;
-      expireDuplicatesFirst = true;
-      extended = true;
-      share = true;
+  programs.nushell = {
+    enable = true;
+    loadSessionVariables = false; # extraEnv sets the session variables and PATH below.
+    settings = {
+      show_banner = false;
+      history = {
+        file_format = "sqlite";
+        max_size = 10000;
+        sync_on_enter = true;
+      };
     };
+
+    extraEnv = ''
+      load-env ${lib.hm.nushell.toNushell { } shellVariables}
+      $env.PATH = ($env.PATH | split row (char esep) | append ${
+        lib.hm.nushell.toNushell { } (
+          config.home.sessionPath
+          ++ [
+            "${config.home.profileDirectory}/bin"
+            "/nix/var/nix/profiles/default/bin"
+          ]
+        )
+      } | uniq)
+    '';
+    # Register after Carapace and before fzf wraps the external completer.
+    extraConfig = lib.mkOrder 1100 ''
+      let previous_completer = $env.config.completions.external.completer
+      $env.config.completions.external.completer = {|place|
+        if $place.command.0 == 'mise' {
+          let result = (^${lib.getExe pkgs.usage} complete-word --shell nu --file ${miseUsageSpec} -- ...$place.command | complete)
+          $result.stdout | lines | split column --number 2 (char tab) value description
+          | update value {|row|
+            let word = $row.value
+            let quoted = if $word =~ '[^\w@%+=:,./~-]' { $word | to nuon } else { $word }
+            if $word =~ '[/@=]$' { $quoted } else { $quoted + ' ' }
+          }
+        } else {
+          do $previous_completer $place
+        }
+      }
+      source ${./fzf-tab.nu}
+    '';
 
     shellAliases = {
-      ll = "eza -al --group-directories-first --icons=auto";
-      la = "eza -a --group-directories-first --icons=auto";
-      lt = "eza --tree --level=2 --icons=auto";
-      ls = "eza --group-directories-first --icons=auto";
-
-      cat = "bat";
-      batcat = "bat";
-      find = "fd";
-
-      grep = "rg";
-      v = "vim";
-
-      dc = "podman compose";
-      d = "podman";
+      ll = "ls -al";
+      lxl = "^eza -al --group-directories-first --icons=auto --git";
+      lxa = "^eza --group-directories-first --icons=auto";
+      lt = "^eza --tree --level=2 --icons=auto";
+      cat = "^bat";
+      batcat = "^bat";
+      grep = "^rg";
+      v = "^${editor}";
+      dc = "^podman compose";
+      d = "^podman";
+      docker = "^podman";
+      lg = "^lazygit";
     };
-
-    initContent = pkgs.lib.mkMerge [
-      (pkgs.lib.mkOrder 650 ''
-        # fzf-tab must be loaded after compinit and before autosuggestions wrap widgets.
-        source ${pkgs.zsh-fzf-tab}/share/fzf-tab/fzf-tab.plugin.zsh
-      '')
-      ''
-      # Volta
-      export VOLTA_HOME="$HOME/.volta"
-      export PATH="$VOLTA_HOME/bin:$PATH"
-
-      # Pixi global bin
-      export PATH="$HOME/.pixi/bin:$PATH"
-
-      # Podman alias compatibility
-      alias docker=podman
-
-      # Bat config
-      export BAT_PAGER="less -RF"
-
-      # Completion
-      zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
-      zstyle ':fzf-tab:*' fzf-command fzf
-      zstyle ':fzf-tab:*' switch-group ',' '.'
-      zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza --tree --level=2 --color=always $realpath 2>/dev/null'
-      setopt complete_in_word
-
-      # function y() {
-      #   local tmp="$(mktemp -t "yazi-cwd.XXXXXX")" cwd
-      #   command yazi "$@" --cwd-file="$tmp"
-      #   IFS= read -r -d "" cwd < "$tmp"
-      #   [ "$cwd" != "$PWD" ] && [ -d "$cwd" ] && builtin cd -- "$cwd"
-      #   command rm -f -- "$tmp"
-      # }
-      ''
-    ];
   };
+
+  # Interactive Bash opened from Nu reads .bashrc; login Bash starts Nu via .bash_profile.
+  home.file.".bashrc".text = ''
+    if [[ $- == *i* && $TERM != dumb ]]; then
+      eval "$(${lib.getExe config.programs.starship.package} init bash --print-full-init)"
+    fi
+  '';
 
   programs.starship = {
     enable = true;
-    enableZshIntegration = true;
+    enableNushellIntegration = true;
     settings = {
       add_newline = false;
       command_timeout = 1000;
@@ -202,8 +227,17 @@
         "$cmd_duration"
         "$jobs"
         "$time"
-        "\n$character"
+        "\n$shell$character"
       ];
+
+      shell = {
+        disabled = false;
+        format = "[](fg:#394260)[$indicator]($style)[](fg:#394260) ";
+        style = "bold fg:#94e2d5 bg:#394260";
+        nu_indicator = "Nushell";
+        bash_indicator = "[Bash](bold fg:#f9cb93 bg:#394260)";
+        fish_indicator = "fish";
+      };
 
       character = {
         success_symbol = "[❯](bold green)";
@@ -359,19 +393,18 @@
   # ----------------------------
   programs.eza = {
     enable = true;
-    enableZshIntegration = true;
-    git = true;
-    icons = "auto";
+    enableNushellIntegration = false; # Nu の ls は構造化されたテーブルを返す。
   };
 
   programs.zoxide = {
     enable = true;
-    enableZshIntegration = true;
+    enableNushellIntegration = true;
   };
 
-  programs.fzf = {
+  programs.fzf.enable = true;
+  programs.carapace = {
     enable = true;
-    enableZshIntegration = true;
+    enableNushellIntegration = true;
   };
 
   programs.bat = {
@@ -388,6 +421,7 @@
 
   programs.tmux = {
     enable = true;
+    shell = "${config.home.profileDirectory}/bin/nu";
     mouse = true;
     terminal = "tmux-256color";
     historyLimit = 10000;
@@ -409,7 +443,7 @@
 
   programs.yazi = {
     enable = true;
-    enableZshIntegration = true;
+    enableNushellIntegration = true;
     shellWrapperName = "y";
     settings = {
       mgr = {
@@ -427,12 +461,22 @@
 
   programs.direnv = {
     enable = true;
-    enableZshIntegration = true;
+    enableNushellIntegration = true;
     nix-direnv.enable = true;
   };
 
+  programs.mise = {
+    enable = true;
+    enableNushellIntegration = true;
+  };
+
+  programs.helix.enable = true;
+
   programs.neovim = {
     enable = true;
+    sideloadInitLua = true; # LazyVim uses its own ~/.config/nvim/init.lua.
+    withPython3 = true;
+    withRuby = true;
     # defaultEditor = true;
     viAlias = true;
     vimAlias = true;
@@ -578,21 +622,12 @@
   # ----------------------------
   # Environment variables
   # ----------------------------
-  home.sessionVariables = {
-    EDITOR = "vim";
-    VISUAL = "vim";
-    PAGER = "bat";
-    VOLTA_HOME = "${homeDirectory}/.volta";
-    PNPM_HOME = "${homeDirectory}/.local/share/pnpm";
-    DOCKER_HOST = "unix:///run/user/1000/podman/podman.sock";
-  };
+  home.sessionVariables = shellVariables;
 
   home.sessionPath = [
-    "$HOME/.volta/bin"
-    "$HOME/.pixi/bin"
-    "$HOME/.local/bin"
-    "$HOME/.local/share/pnpm"
+    "${homeDirectory}/.pixi/bin"
     toolBin
+    shellVariables.PNPM_HOME
     zedBin
     vscodeBin
   ];
