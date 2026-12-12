@@ -5,9 +5,6 @@
   username,
   homeDirectory,
   toolBin,
-  zedBin,
-  vscodeBin,
-  gcmPath,
   ...
 }:
 
@@ -83,8 +80,6 @@ in
     settings = {
       user.name = "Home Manager Config Author";
       user.email = "author@example.invalid";
-
-      credential.helper = gcmPath;
 
       init.defaultBranch = "main";
       pull.rebase = false;
@@ -629,7 +624,5 @@ in
     "${homeDirectory}/.pixi/bin"
     toolBin
     shellVariables.PNPM_HOME
-    zedBin
-    vscodeBin
   ];
 }

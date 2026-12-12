@@ -1,6 +1,7 @@
+# Home Manager のホスト名検索では --impure が渡らないため、ユーザー名を明示する。
 [tasks.switch]
 description = "Home Manager の設定を適用する"
-run = "home-manager switch --flake ."
+run = 'home-manager switch --flake ".#$USER" --impure'
 
 [tasks.update]
 description = "nixpkgs と Home Manager を更新して設定を適用する"
@@ -8,8 +9,8 @@ run = ["nix flake update", { task = "switch" }]
 
 [tasks.check]
 description = "flake の設定を検証する"
-run = "nix flake check"
+run = "nix flake check --impure"
 
 [tasks.build]
 description = "Home Manager の設定を適用せずにビルドする"
-run = "home-manager build --flake . --no-out-link"
+run = 'home-manager build --flake ".#$USER" --impure --no-out-link'
