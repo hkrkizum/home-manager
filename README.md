@@ -19,6 +19,7 @@ WSL2 上の Ubuntu/Debian 系ディストリで使う個人用 Home Manager 設�
 ├── flake.lock     # lock file
 ├── home.nix       # 実際の Home Manager module
 ├── fzf-tab.nu     # Nushell の Tab 補完
+├── mise.toml      # Home Manager の適用・更新・検証タスク
 ├── README.md
 └── .gitignore
 ```
@@ -36,10 +37,10 @@ WSL2 上の Ubuntu/Debian 系ディストリで使う個人用 Home Manager 設�
 
 ## 環境固有の設定
 
-利用前に [flake.nix](./flake.nix) の以下を自分の環境に合わせます。
+利用前に [flake.nix](./flake.nix) の以下を自分の環境に合わせます。`username` には WSL 側の `whoami` の出力を設定します。Home Manager は `--flake .` で実行すると現在のユーザーに対応する設定を選ぶため、`mise.toml` にユーザー名を指定する必要はありません。
 
 ```nix
-username = "hikaru";
+username = "your-linux-username";
 homeDirectory = "/home/${username}";
 
 windowsUsername = "aoxor";
@@ -76,13 +77,13 @@ curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix 
 
 ```bash
 cd ~/.config/home-manager
-nix run github:nix-community/home-manager/master -- switch --flake .#hikaru
+nix run github:nix-community/home-manager/master -- switch --flake .
 ```
 
-以後は `home-manager` コマンドで更新できます。
+以後は [mise のタスク](#日常運用) で設定を適用できます。`-C` でリポジトリを指定すれば、どのディレクトリからでも実行できます。
 
 ```bash
-home-manager switch --flake ~/.config/home-manager#hikaru
+mise -C ~/.config/home-manager run switch
 ```
 
 ## 管理している主なもの
@@ -124,8 +125,8 @@ Starship の表示内容:
 
 - 左側: OS アイコン、ユーザー名、カレントディレクトリ、Git branch/status、言語・環境情報
 - 環境情報: Python/venv、Pixi、R、Nix shell、Node.js、Bun、Rust、Go、PHP
-- 右端: exit status、実行時間、jobs、時刻
-- 2 行目は入力記号 `❯` の手前にシェル名を表示します。Nushell はミント色、Bash は琥珀色です。
+- 1 行目の右端には exit status、実行時間、jobs、シェル名、時刻を表示します。Nushell はミント色、Bash は琥珀色です。
+- 2 行目には入力記号 `❯` だけを表示します。
 
 Nix shell は短く表示します。
 
@@ -169,32 +170,21 @@ id -u
 
 ## 日常運用
 
-設定を変更したら適用します。
+このリポジトリで [mise.toml](./mise.toml) のタスクを実行します。
 
 ```bash
 cd ~/.config/home-manager
-home-manager switch --flake .#hikaru
+mise tasks
 ```
 
-flake input を更新する場合:
+| タスク | 用途 | 実行内容 |
+| --- | --- | --- |
+| `mise run switch` | 設定変更を適用する | `home-manager switch --flake .` |
+| `mise run update` | nixpkgs と Home Manager を更新して適用する | `nix flake update` が成功したら `switch` タスクを実行 |
+| `mise run check` | flake を検証する | `nix flake check` |
+| `mise run build` | 適用せずにビルドする | `home-manager build --flake . --no-out-link` |
 
-```bash
-cd ~/.config/home-manager
-nix flake update
-home-manager switch --flake .#hikaru
-```
-
-評価だけ確認する場合:
-
-```bash
-nix flake check
-```
-
-activation package を build して確認する場合:
-
-```bash
-nix build .#homeConfigurations.hikaru.activationPackage --no-link
-```
+`home.nix` を編集したときは `mise run switch` を使います。`mise run update` は `flake.lock` も更新します。
 
 ## よくあるトラブル
 
