@@ -19,16 +19,14 @@
       # ARM Windows の場合はこちら
       # system = "aarch64-linux";
 
-      username = "hikaru";
+      username =
+        let
+          user = builtins.getEnv "USER";
+        in
+        if user == "" then throw "USER を設定し、--impure を付けて実行してください。" else user;
       homeDirectory = "/home/${username}";
 
-      windowsUsername = "aoxor";
-      windowsHome = "/mnt/c/Users/${windowsUsername}";
-
       toolBin = "${homeDirectory}/.local/bin";
-      zedBin = "${windowsHome}/AppData/Local/Programs/Zed/bin";
-      vscodeBin = "${windowsHome}/AppData/Local/Programs/Microsoft VS Code/bin";
-      gcmPath = "${windowsHome}/scoop/apps/git/current/mingw64/bin/git-credential-manager.exe";
 
       pkgs = nixpkgs.legacyPackages.${system};
     in
@@ -39,14 +37,7 @@
         inherit pkgs;
 
         extraSpecialArgs = {
-          inherit
-            username
-            homeDirectory
-            toolBin
-            zedBin
-            vscodeBin
-            gcmPath
-            ;
+          inherit username homeDirectory toolBin;
         };
 
         modules = [
