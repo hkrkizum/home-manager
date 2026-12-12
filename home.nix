@@ -226,8 +226,9 @@ in
         "$status"
         "$cmd_duration"
         "$jobs"
+        "$shell"
         "$time"
-        "\n$shell$character"
+        "\n$character"
       ];
 
       shell = {

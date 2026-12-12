@@ -1,0 +1,15 @@
+[tasks.switch]
+description = "Home Manager の設定を適用する"
+run = "home-manager switch --flake ."
+
+[tasks.update]
+description = "nixpkgs と Home Manager を更新して設定を適用する"
+run = ["nix flake update", { task = "switch" }]
+
+[tasks.check]
+description = "flake の設定を検証する"
+run = "nix flake check"
+
+[tasks.build]
+description = "Home Manager の設定を適用せずにビルドする"
+run = "home-manager build --flake . --no-out-link"
