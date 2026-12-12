@@ -1,73 +1,86 @@
-# A NUL-delimited list keeps paths containing whitespace on a single fzf row.
-def fzf-pick [items: list<string>, query: string] {
+# Keep the original records for insertion, including quotes, whitespace and byte spans.
+def fzf-pick [items: list<record>, query: string] {
+    if ($items | is-empty) { return }
     let result = (
-        $items | str join (char nul) | ^fzf --read0 --print0 --no-multi --layout=reverse --query $query | complete
+        $items | each {|item|
+            let label = $item.display_override? | default $item.value | str trim --right
+            let description = $item.description? | default '' | split row (char nl) | first
+            $label + (char tab) + $description
+        }
+        | str join (char nul)
+        | ^fzf --read0 --no-multi --layout=reverse --delimiter '\t' --tabstop 24 --nth 1 --accept-nth '{n}' --query $query
+        | complete
     )
     if $result.exit_code == 0 {
-        $result.stdout | str replace -r '\x00$' ''
+        $items | get ($result.stdout | str trim | into int)
     }
 }
-def fzf-path [word: string, directories: bool] {
-    let path = (
-        $word | str trim --char '"' | str trim --char "'" | str trim --char '`'
-    )
-    let parent = ($path | str replace -r '[^/]*$' '')
-    let root = (if $parent == '' { '.' } else {
-        $parent | path expand
-    })
-    if not ($root | path exists) { return }
-    let types = (if $directories { [--follow, --type, directory] } else { [] })
-    let names = (^fd --base-directory $root --max-depth 1 --hidden --no-ignore --print0 --strip-cwd-prefix ...$types | split row (char nul) | compact --empty)
-    let name = (fzf-pick $names ($path | str substring ($parent | str length)..))
-    if $name != null {
-        let value = $parent + $name
-        # Quoted tildes do not expand in external commands.
-        $value | str replace -r '^~/' ($nu.home-dir + '/') | to nuon
+
+def fzf-complete [left: string] {
+    let input = $left | commandline complete --input
+    let word = $input.token.text
+    let trigger = $env.FZF_COMPLETION_TRIGGER? | default '**'
+    if $input.place.kind == 'external-arg' and ($trigger | is-not-empty) and ($word | str ends-with $trigger) {
+        let picks = (fzf-trigger $input.place)
+        if ($picks | is-not-empty) {
+            return {
+                value: ($picks | each { to nuon } | str join ' ')
+                span: $input.token.span
+            }
+        }
+        return
     }
+
+    # Keep the context (directory, option prefix, etc.) but let fzf match the last part.
+    let prefix = if $word =~ '[/@=]' {
+        $word | str replace -r '[^/@=]*$' ''
+    } else if $word =~ '^\$' {
+        $word | str replace -r '[^.\$]*$' ''
+    } else {
+        $word | str replace -r '^(-{0,2}).*$' '$1'
+    }
+    let context = ($left | str substring 0..<$input.token.span.start) + $prefix
+    # Include leading dashes so --r ranks --rscript ahead of --dry-run.
+    let query = if $prefix in ['-' '--'] {
+        $word
+    } else {
+        $word
+        | str substring ($prefix | str length)..
+        | str trim --char '"'
+        | str trim --char "'"
+        | str trim --char '`'
+    }
+    fzf-pick ($context | commandline complete --detailed) $query
 }
+
 def fzf-tab [] {
     let line = (commandline)
     let pos = (commandline get-cursor)
-    let left = ($line | str substring -g 0..<$pos)
-    let byte = ($left | str length)
-    # Mark even an empty argument so Nu gives us its byte span and command context.
-    let tokens = (ast ($left + 'x' + ($line | str substring -g $pos..)) --flatten)
-    let token = ($tokens | where { $in.span.start <= $byte and $byte < $in.span.end } | get -o 0)
-    if $token == null { return }
-    let start = $token.span.start
-    let word = ($left | str substring $start..)
-    let heads = [shape_internalcall, shape_external]
-    let head = (
-        $tokens | where { $in.shape in $heads and $in.span.start <= $start } | last 1 | get -o 0
+    let left = $line | str substring -g 0..<$pos
+    let item = (fzf-complete $left)
+    if $item == null { return }
+
+    # When completing mid-word, replace the rest of that token but keep later arguments.
+    let cursor = $left | str length
+    let end = (
+        ast $line --flatten
+        | where { $in.span.start < $cursor and $cursor < $in.span.end }
+        | get -o 0.span.end
+        | default $cursor
     )
-    let value = if $start == $head.span?.start? and $word !~ '/' {
-        let dirs = ($env.PATH | where { path exists })
-        let executables = (^fd --follow --max-depth 1 --type executable --format '{/}' . ...$dirs | lines)
-        fzf-pick (scope commands | get name | append (scope aliases | get name) | append $executables | uniq) $word
-    } else if $head.content? == 'mise' or ($head.shape? == 'shape_external' and $word !~ '[/`"\x27]') {
-        let candidates = ($left | commandline complete)
-        let trigger = $env.FZF_COMPLETION_TRIGGER? | default '**'
-        if ($trigger | is-not-empty) and ($word | str ends-with $trigger) {
-            # The official external completer already opened fzf for this trigger.
-            if ($candidates | is-not-empty) { $candidates | each { to nuon } | str join ' ' }
-        } else if ($candidates | is-empty) {
-            fzf-path $word false
-        } else {
-            fzf-pick $candidates $word
-        }
-    } else if ($word | str starts-with '-') and $head.shape? == 'shape_internalcall' {
-        let signature = (scope commands | where { $in.name == $head.content } | get -o 0.signatures | default {} | values | get -o 0)
-        let flags = ($signature | default [] | where { $in.parameter_type in [named switch] } | get -o parameter_name | each { '--' + $in })
-        fzf-pick ($flags | append '--help') $word
+    let suffix = $line | str substring $end..
+    let value = if $suffix =~ '^\s' {
+        $item.value | str trim --right
+    } else if ($item.append_whitespace? | default false) {
+        $item.value + ' '
     } else {
-        fzf-path $word ($head.content? == 'cd')
+        $item.value
     }
-    if $value != null {
-        let before = ($line | str substring 0..<$start) + $value
-        commandline edit --replace ($before + ($line | str substring ($token.span.end - 1)..))
-        commandline set-cursor ($before | str length -g)
-    }
+    let before = ($line | str substring 0..<$item.span.start) + $value
+    commandline edit --replace ($before + $suffix)
+    commandline set-cursor ($before | str length -g)
 }
+
 $env.config.keybindings ++= [
     {
         name: fzf_tab
@@ -75,5 +88,12 @@ $env.config.keybindings ++= [
         keycode: tab
         mode: [emacs, vi_insert]
         event: {send: executehostcommand, cmd: 'fzf-tab'}
+    }
+    {
+        name: nu_completion
+        modifier: control
+        keycode: space
+        mode: [emacs, vi_insert]
+        event: {send: menu, name: completion_menu}
     }
 ]

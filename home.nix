@@ -10,11 +10,35 @@
 
 let
   editor = "hx";
+  # pkgs.rig は同名の Random Identity Generator。
+  rRig =
+    let
+      version = "0.11.1";
+      arch = pkgs.stdenv.hostPlatform.uname.processor;
+      hashes = {
+        x86_64 = "sha256-dXtbeIawmoqX81q25xVGtoBE0yP/vKporcvoGECa8VY=";
+        aarch64 = "sha256-K3lohbwDmK53APjJWEeoVeKcNZdp8x4Zk1aSdDFvtQg=";
+      };
+    in
+    pkgs.stdenvNoCC.mkDerivation {
+      pname = "r-rig";
+      inherit version;
+      src = pkgs.fetchurl {
+        url = "https://github.com/r-lib/rig/releases/download/v${version}/rig-linux-${arch}-${version}.tar.gz";
+        hash = hashes.${arch};
+      };
+      sourceRoot = ".";
+      dontFixup = true;
+      installPhase = ''
+        mkdir -p "$out"
+        cp -r bin share "$out/"
+      '';
+    };
   miseUsageSpec = pkgs.runCommand "mise.usage" { } ''
     ${lib.getExe config.programs.mise.package} usage > "$out"
   '';
   shellVariables = {
-    BAT_PAGER = "less -RF";
+    BAT_PAGER = "builtin";
     EDITOR = editor;
     VISUAL = editor;
     PAGER = "bat";
@@ -52,7 +76,7 @@ in
 
     # version / environment managers
     pixi
-    rig
+    rRig
 
     # containers
     podman
@@ -68,6 +92,13 @@ in
     # build tools
     gnumake
     gnutar
+
+    # Rust
+    rustc
+    cargo
+    rustfmt
+    clippy
+    rust-analyzer
   ];
 
   # ----------------------------
@@ -138,6 +169,11 @@ in
     loadSessionVariables = false; # extraEnv sets the session variables and PATH below.
     settings = {
       show_banner = false;
+      # Tab で入力前のコマンド一覧を取得するときも PATH の後方を候補に含める。
+      completions.external = {
+        enable = true;
+        max_results = 10000;
+      };
       history = {
         file_format = "sqlite";
         max_size = 10000;
@@ -157,9 +193,9 @@ in
         )
       } | uniq)
     '';
-    # Register after Carapace and before fzf wraps the external completer.
+    # Home Manager が登録した Carapace を使い、mise だけ usage に任せる。
     extraConfig = lib.mkOrder 1100 ''
-      let previous_completer = $env.config.completions.external.completer
+      let carapace = $env.config.completions.external.completer
       $env.config.completions.external.completer = {|place|
         if $place.command.0 == 'mise' {
           let result = (^${lib.getExe pkgs.usage} complete-word --shell nu --file ${miseUsageSpec} -- ...$place.command | complete)
@@ -170,8 +206,17 @@ in
             if $word =~ '[/@=]$' { $quoted } else { $quoted + ' ' }
           }
         } else {
-          do $previous_completer $place
+          let candidates = (do $carapace $place)
+          # null なら Nushell がパス補完を行う。
+          if ($candidates | is-not-empty) { $candidates }
         }
+      }
+
+      source ${config.programs.fzf.package}/share/fzf/key-bindings.nu
+      # 対話型の外部補完は ** のときだけ有効にする。
+      def fzf-trigger [place] {
+        source ${config.programs.fzf.package}/share/fzf/completion.nu
+        do $env.config.completions.external.completer $place
       }
       source ${./fzf-tab.nu}
     '';
@@ -405,14 +450,35 @@ in
     enableNushellIntegration = true;
   };
 
-  programs.fzf.enable = true;
+  programs.fzf = {
+    enable = true;
+    enableNushellIntegration = false; # 上でキーバインドと ** 補完を分けて読み込む。
+  };
   programs.carapace = {
     enable = true;
     enableNushellIntegration = true;
   };
 
+  # Carapace に定義がない rig は同梱の Bash 補完を使う。
+  xdg.configFile."carapace/specs/rig.yaml".text = ''
+    name: rig
+    parsing: disabled
+    completion:
+      positionalany: ['$carapace.bridge.Bash(["rig"])']
+  '';
+  xdg.dataFile."bash-completion/completions/rig.bash".text = ''
+    source ${rRig}/share/bash-completion/completions/rig.bash
+    # Carapace の Bash ブリッジは補完関数の第 1 引数を省略する。
+    _carapace_rig() { _rig rig; }
+    complete -F _carapace_rig -o nosort -o bashdefault -o default rig
+  '';
+
   programs.bat = {
     enable = true;
+    config = {
+      paging = "never";
+      pager = shellVariables.BAT_PAGER;
+    };
   };
 
   programs.fd = {
@@ -629,6 +695,7 @@ in
   home.sessionVariables = shellVariables;
 
   home.sessionPath = [
+    "${homeDirectory}/.cargo/bin"
     "${homeDirectory}/.pixi/bin"
     toolBin
     shellVariables.PNPM_HOME

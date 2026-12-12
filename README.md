@@ -86,9 +86,18 @@ mise -C ~/.config/home-manager run switch
 | コンテナ | Podman、podman-compose、lazydocker |
 | CLI ツール | eza、bat、fd、ripgrep、zoxide、fzf、yazi、btop、tealdeer |
 | Nix の開発ツール | nil、nixd、nixfmt |
+| Rust の開発ツール | rustc、Cargo、rustfmt、Clippy、rust-analyzer |
 | tmux | 新しいセッションで Nushell を起動する |
 | Docker との互換性 | Podman を呼び出すエイリアスとラッパー |
 | Nix の substituter | `rstats-on-nix.cachix.org` |
+
+## Rust の開発環境
+
+Rust と開発ツールは `flake.lock` で固定した nixpkgs から Home Manager で導入する。`cargo install` で追加したコマンドを使えるように、`~/.cargo/bin` も PATH に含めている。
+
+## R のバージョン管理
+
+Home Manager で [r-lib/rig](https://github.com/r-lib/rig) の公式 Linux 版を導入する。R 本体は別途管理する。`rig list` でインストール済みの R を確認し、`rig default` で既定のバージョンを確認できる。
 
 ## シェルとプロンプト
 
@@ -102,14 +111,30 @@ mise -C ~/.config/home-manager run switch
 | `ll` | Nushell の `ls -al` でファイルの詳細をテーブルに表示する。隠しファイルも含む |
 | `lxl` | eza でファイルの詳細と Git の状態を表示する。隠しファイルも含む |
 | `lxa` | eza の通常表示でディレクトリを先に並べる |
+| `bat` / `cat` / `batcat` | 長いファイルもそのまま端末に表示する。`bat --paging=always` で内蔵ページャーを使える |
 | Tab | fzf でコマンド、オプション、パスを検索する。Enter で選んだ候補を入力行に挿入し、Esc で取り消す |
 | Ctrl+Space | Nushell 標準の補完メニューを開く |
 | `z` / `zi` | zoxide で目的のディレクトリに移動する |
 | `y` | Yazi を開き、終了時に選んだディレクトリに移動する |
 
-Tab で表示される補完候補は入力位置によって変わる。`cd` ではディレクトリが候補になり、`git switch` などの外部コマンドでは Carapace が候補を返す。Tab キーだけで fzf を開く設定は [fzf-tab.nu](./fzf-tab.nu) にある。
+### コマンド補完
+
+[Nushell の外部補完](https://www.nushell.sh/book/custom_completions.html#external-completions) に [Carapace](https://github.com/carapace-sh/carapace-bin) を使う。Ctrl+Space で標準メニューを開くと、入力に合う候補と説明を確認できる。Tab では [fzf-tab.nu](./fzf-tab.nu) が入力中の単語を fzf の検索欄に渡す。例えば `git swh` の後に Tab を押すと、`switch` をあいまい検索できる。
+
+| 入力例 | 補完候補 |
+| --- | --- |
+| `git` の後に空白 | サブコマンドと説明 |
+| `git switch` の後に空白 | リポジトリのブランチ |
+| `git commit --` | コミット時のオプション |
+| `rig run --r` | `--r-version`、`--rscript` など。Carapace 経由で rig 付属の Bash 補完を使う |
+| `cd` の後に空白 | ディレクトリのみ |
+| `ls --` | Nushell 組み込みコマンドのオプション |
+
+Carapace が候補を返さない場合は Nushell のパス補完に戻る。外部コマンドの引数で `**` に続けて Tab を押すと、fzf 付属の補完が起動する。
 
 `mise` の補完にはインストール済みの mise のコマンド定義を使う。`mise use` の後に空白を入れて Tab を押すとツール名を選べる。`mise run` の後に同じ操作をすると、現在のプロジェクトのタスク名を選べる。Ctrl+Space でも同じ候補が表示される。
+
+### プロンプト
 
 Starship のプロンプトは 2 行構成である。
 
