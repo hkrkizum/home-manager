@@ -59,8 +59,7 @@ in
     podman-compose
     lazydocker
 
-    # GitHub CLI
-    gh
+    # Git
     lazygit
 
     # Network tools
@@ -97,6 +96,15 @@ in
         cm = "commit -m";
         lg = "log --oneline --graph --decorate --all";
       };
+    };
+  };
+
+  programs.gh = {
+    enable = true;
+    gitCredentialHelper.enable = true;
+    settings = {
+      git_protocol = "https";
+      aliases.co = "pr checkout";
     };
   };
 

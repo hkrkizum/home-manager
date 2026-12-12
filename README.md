@@ -141,6 +141,14 @@ cm = commit -m
 lg = log --oneline --graph --decorate --all
 ```
 
+GitHub と Gist の HTTPS 認証には `programs.gh` で設定した GitHub CLI を使う。
+設定の適用後に `gh auth status` で確認し、未ログインなら `gh auth login --hostname github.com --web` でログインする。
+Git の認証連携は Home Manager が設定するため、`gh auth setup-git` は不要だ。
+認証トークンは GitHub CLI に管理させ、`home.nix` には書かない。
+
+既存の `~/.gitconfig` に同じ設定がある場合は、必要な設定を `home.nix` に移してから重複を取り除く。
+初回適用時に `~/.config/gh/config.yml` が既にある場合は、事前にバックアップして移動する。
+
 ## Podman
 
 Podman はルートレスモードでの利用を前提とする。Docker との互換性を保つために次の設定を使う。
