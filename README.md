@@ -20,6 +20,8 @@ WSL2 上の Ubuntu や Debian 系 Linux で使う個人用の Home Manager 設�
 ├── home.nix       # Home Manager の設定を記述するモジュール
 ├── fzf-tab.nu     # Nushell の Tab 補完
 ├── mise.toml      # 設定の適用、更新、検証、ビルドを行う mise タスク
+├── scripts/
+│   └── menu.nu    # mise タスクの選択メニュー
 ├── README.md
 └── .gitignore
 ```
@@ -190,19 +192,23 @@ id -u
 
 ## 日常運用
 
-リポジトリのルートで `mise tasks` を実行すると、[mise.toml](./mise.toml) に定義したタスクの一覧が表示される。
+リポジトリのルートで `mise run` を実行すると、[タスク選択メニュー](./scripts/menu.nu) が開く。[mise.toml](./mise.toml) で、このリポジトリのタスクの既定シェルを Nushell に設定している。
 
 ```bash
 cd ~/.config/home-manager
-mise tasks
+mise run
 ```
 
-| タスク | 用途 | 実行内容（Bash） |
+「検証・ビルド」または「適用・更新」から ↑ / ↓ または `k` / `j` で選び、Enter で実行する。`/` でタスク名を検索でき、Esc または `q` でメニューを閉じる。端末が狭い場合は最初から検索リストが開く。非対話環境では一覧だけを表示する。
+
+タスク名を指定すると直接実行できる。
+
+| タスク | 用途 | 実行内容（Nushell） |
 | --- | --- | --- |
-| `mise run switch` | 設定の変更を適用する | `home-manager switch --flake ".#$USER" --impure` |
+| `mise run switch` | 設定の変更を適用する | `home-manager switch --flake $".#($env.USER)" --impure` |
 | `mise run update` | nixpkgs と Home Manager を更新して設定を適用する | `nix flake update` が成功したら `switch` タスクを実行する |
 | `mise run check` | flake を検証する | `nix flake check --impure` |
-| `mise run build` | 設定を適用せずにビルドする | `home-manager build --flake ".#$USER" --impure --no-out-link` |
+| `mise run build` | 設定を適用せずにビルドする | `home-manager build --flake $".#($env.USER)" --impure --no-out-link` |
 
 `home.nix` を編集したときは `mise run switch` を使う。nixpkgs と Home Manager も更新したい場合は `mise run update` を実行する。このとき `flake.lock` も更新される。
 
