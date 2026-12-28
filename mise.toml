@@ -2,24 +2,24 @@
 shell = "nu --no-config-file -c"
 
 [tasks.default]
-description = "メニューからタスクを選ぶ"
+description = "Select a task from the menu"
 raw = true
 quiet = true
 run = "source scripts/menu.nu; main"
 
 # Home Manager のホスト名検索では --impure が渡らないため、ユーザー名を明示する。
 [tasks.switch]
-description = "Home Manager の設定を適用する"
+description = "Apply the Home Manager configuration"
 run = 'home-manager switch --flake $".#($env.USER)" --impure'
 
 [tasks.update]
-description = "nixpkgs と Home Manager を更新して設定を適用する"
+description = "Update nixpkgs and Home Manager, then apply changes"
 run = ["nix flake update", { task = "switch" }]
 
 [tasks.check]
-description = "flake の設定を検証する"
+description = "Check the flake configuration"
 run = "nix flake check --impure"
 
 [tasks.build]
-description = "Home Manager の設定を適用せずにビルドする"
+description = "Build the configuration without applying it"
 run = 'home-manager build --flake $".#($env.USER)" --impure --no-out-link'

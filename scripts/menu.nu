@@ -1,17 +1,17 @@
 def menu-items []: nothing -> table {
     let groups = {
-        "検証・ビルド": [check build]
-        "適用・更新": [switch update]
+        "Check and Build": [check build]
+        "Apply and Update": [switch update]
     }
     let tasks = try {
         mise tasks ls --json | from json | where name != default | select name description
     } catch {|err|
-        error make --unspanned $"タスク一覧を取得できませんでした: ($err.msg)"
+        error make --unspanned $"Cannot list tasks: ($err.msg)"
     }
     let known = $groups | values | flatten
     let other = $tasks.name | where $it not-in $known
     $groups
-    | insert その他 $other
+    | insert Other $other
     | items {|group, names|
         $names | each {|name|
             $tasks | where name == $name | insert group $group
@@ -24,7 +24,7 @@ def render-menu [tasks: table, selected: int]: nothing -> string {
     let accent = ansi {fg: "#7AA2F7" attr: b}
     let reset = ansi reset
     let name_width = ($tasks.name | str length | math max) + 2
-    mut rows = [$"($accent)[ Home Manager ]($reset)  タスクを選択"]
+    mut rows = [$"($accent)[ Home Manager ]($reset)  Select a task"]
     mut group = ""
     for task in ($tasks | enumerate) {
         let item = $task.item
@@ -43,7 +43,7 @@ def render-menu [tasks: table, selected: int]: nothing -> string {
     if $selected >= 0 {
         $rows ++= [
             ""
-            "  ↑↓ / j k  移動    /  検索    Enter  実行    Esc / q  終了"
+            "  Up/Down or k/j  Move    /  Search    Enter  Run    Esc or q  Quit"
         ]
     }
     let menu = $rows | str join (char nl)
@@ -55,7 +55,7 @@ def render-menu [tasks: table, selected: int]: nothing -> string {
 }
 
 def search-task [tasks: table] {
-    $tasks | input list --fuzzy --no-separator --display name "タスクを選択"
+    $tasks | input list --fuzzy --no-separator --display name "Select a task"
 }
 
 def select-task [tasks: table]: nothing -> oneof<record, nothing> {
@@ -66,7 +66,7 @@ def select-task [tasks: table]: nothing -> oneof<record, nothing> {
         let rows = $menu | ansi strip | lines
         let height = ($rows | length) - 1
         let size = term size
-        # 日本語の表示幅も含め、折り返しが発生する端末では検索リストを使う。
+        # Use the search list if the menu would wrap.
         if $size.rows <= $height or ($rows | any {|line| ($line | str stats).unicode-width >= $size.columns }) {
             return (search-task $tasks)
         }
