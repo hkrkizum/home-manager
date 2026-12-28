@@ -62,6 +62,7 @@ in
     wget
     unzip
     zip
+    gnutar
     jq
     nufmt
     tree
@@ -88,17 +89,6 @@ in
 
     # Network tools
     bind
-
-    # build tools
-    gnumake
-    gnutar
-
-    # Rust
-    rustc
-    cargo
-    rustfmt
-    clippy
-    rust-analyzer
   ];
 
   # ----------------------------
@@ -696,7 +686,6 @@ in
   home.sessionVariables = shellVariables;
 
   home.sessionPath = [
-    "${homeDirectory}/.cargo/bin"
     "${homeDirectory}/.pixi/bin"
     toolBin
     shellVariables.PNPM_HOME

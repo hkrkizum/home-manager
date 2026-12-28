@@ -86,14 +86,13 @@ mise -C ~/.config/home-manager run switch
 | コンテナ | Podman、podman-compose、lazydocker |
 | CLI ツール | eza、bat、fd、ripgrep、zoxide、fzf、yazi、btop、tealdeer |
 | Nix の開発ツール | nil、nixd、nixfmt |
-| Rust の開発ツール | rustc、Cargo、rustfmt、Clippy、rust-analyzer |
 | tmux | 新しいセッションで Nushell を起動する |
 | Docker との互換性 | Podman を呼び出すエイリアスとラッパー |
 | Nix の substituter | `rstats-on-nix.cachix.org` |
 
-## Rust の開発環境
+## プロジェクトごとの開発環境
 
-Rust と開発ツールは `flake.lock` で固定した nixpkgs から Home Manager で導入する。`cargo install` で追加したコマンドを使えるように、`~/.cargo/bin` も PATH に含めている。
+GNU Make や Rust の開発ツール（rustc、Cargo、rustfmt、Clippy、rust-analyzer）は、必要なプロジェクトの `flake.nix` や `mise.toml` で管理する。Nix の開発環境を使う場合は、プロジェクトの `.envrc` に `use flake` と記述し、内容を確認してから `direnv allow` を実行すると、ディレクトリに入るたびに環境が切り替わる。
 
 ## R のバージョン管理
 
