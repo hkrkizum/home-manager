@@ -1,0 +1,5 @@
+# mise.local.toml にコピーし、Git のコミットに使う氏名とメールアドレスを指定する。
+# 空欄の項目は Home Manager の Git 設定に含まれない。
+[env]
+GIT_USER_NAME = ""  # 記入例 "山田 太郎"
+GIT_USER_EMAIL = "" # 記入例 "taro@example.com"

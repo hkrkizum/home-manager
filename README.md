@@ -15,13 +15,14 @@ WSL2 上の Ubuntu や Debian 系 Linux で使う個人用の Home Manager 設�
 
 ```text
 .
-├── flake.nix      # nixpkgs と Home Manager の参照先、読み込むモジュール
-├── flake.lock     # flake の依存関係を固定するロックファイル
-├── home.nix       # Home Manager の設定を記述するモジュール
-├── fzf-tab.nu     # Nushell の Tab 補完
-├── mise.toml      # 設定の適用、更新、検証、ビルドを行う mise タスク
+├── flake.nix                # nixpkgs と Home Manager の参照先、読み込むモジュール
+├── flake.lock               # flake の依存関係を固定するロックファイル
+├── home.nix                 # Home Manager の設定を記述するモジュール
+├── fzf-tab.nu               # Nushell の Tab 補完
+├── mise.toml                # 設定の適用、更新、検証、ビルドを行う mise タスク
+├── mise.local.toml.example  # Git の氏名とメールアドレスを指定するためのひな形
 ├── scripts/
-│   └── menu.nu    # mise タスクの選択メニュー
+│   └── menu.nu              # mise タスクの選択メニュー
 ├── LICENSE
 ├── README.md
 └── .gitignore
@@ -82,7 +83,7 @@ export GIT_USER_EMAIL='taro@example.com'
 nix run github:nix-community/home-manager/master -- switch --flake ".#$USER" --impure
 ```
 
-2 回目以降は [mise のタスク](#日常運用) で設定を適用できる。`-C` でリポジトリの場所を指定すれば、どのディレクトリからでも実行できる。
+2 回目以降は [mise のタスク](#日常運用) で設定を適用できる。初回に指定した Git の氏名とメールアドレスを引き続き使う場合は、先に [mise.local.toml を作成する](#氏名とメールアドレス)。`-C` でリポジトリの場所を指定すれば、どのディレクトリからでも実行できる。
 
 ```bash
 mise -C ~/.config/home-manager run switch
@@ -174,13 +175,15 @@ Nix shell の状態は次の記号で示す。
 
 [home.nix](./home.nix) の `programs.git` は、設定を適用するたびに `GIT_USER_NAME` を `user.name`、`GIT_USER_EMAIL` を `user.email` に反映する。未設定または空文字の項目は Home Manager の Git 設定から外れるため、`~/.gitconfig` などの設定が使われる。
 
-`mise run switch` や `mise run update` で毎回同じ値を使うには、リポジトリのルートに Git 管理対象外の `mise.local.toml` を作成する。
+`mise run switch` や `mise run update` で毎回同じ値を使うには、リポジトリのルートで [mise.local.toml.example](./mise.local.toml.example) をコピーする。`cp -n` は既存のファイルを上書きしない。
 
-```toml
-[env]
-GIT_USER_NAME = "山田 太郎"
-GIT_USER_EMAIL = "taro@example.com"
+```nu
+cp -n mise.local.toml.example mise.local.toml
+chmod 600 mise.local.toml
+hx mise.local.toml
 ```
+
+コピー先の `mise.local.toml` で `GIT_USER_NAME` と `GIT_USER_EMAIL` の空欄に自分の値を入力し、保存してから `mise run switch` を実行する。
 
 `~/.gitconfig` に同じ項目がある場合は、そちらが優先される。コミット先のリポジトリで次のコマンドを実行すると、設定元と実際に使われる作成者・コミッターの情報を確認できる。
 
