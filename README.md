@@ -8,8 +8,8 @@
 
 WSL2 上の Ubuntu や Debian 系 Linux で使う個人用の Home Manager 設定である。Nix flakes とスタンドアロン版の Home Manager を使い、Nushell、Starship、Git、Podman、開発ツール、各種 CLI ツールを宣言的に管理する。
 
-> [!CAUTION]
-> 利用前に [home.nix](./home.nix) の `programs.git` を編集し、Git のユーザー名とメールアドレスを自分のものに変更すること。
+> [!NOTE]
+> 別の PC や WSL ユーザーで使うときは、適用前に [環境固有の設定](#環境固有の設定) と [Git の氏名・メールアドレス](#git) を確認する。
 
 ## 構成
 
@@ -22,6 +22,7 @@ WSL2 上の Ubuntu や Debian 系 Linux で使う個人用の Home Manager 設�
 ├── mise.toml      # 設定の適用、更新、検証、ビルドを行う mise タスク
 ├── scripts/
 │   └── menu.nu    # mise タスクの選択メニュー
+├── LICENSE
 ├── README.md
 └── .gitignore
 ```
@@ -39,16 +40,25 @@ WSL2 上の Ubuntu や Debian 系 Linux で使う個人用の Home Manager 設�
 
 ## 環境固有の設定
 
-[flake.nix](./flake.nix) は WSL の環境変数 `USER` からユーザー名を取得し、ホームディレクトリを `/home/<ユーザー名>` に設定する。flake の評価時に環境変数を読み取るには `--impure` が必要だ。mise のタスクにはこのオプションを指定してある。
+WSL 内で、設定を適用するユーザーとして次の項目を確認する。確認コマンドは Bash 用。
 
-Snapdragon 搭載機などで ARM 版 Windows の WSL を使う場合は、`system = "aarch64-linux";` に変更する。
+| 項目 | 確認コマンド | 設定と変更箇所 |
+| --- | --- | --- |
+| CPU | `uname -m` | [flake.nix](./flake.nix) の `system` は `x86_64-linux`。結果が `aarch64` なら `aarch64-linux` に変更する。[home.nix](./home.nix) で rig のハッシュを定義しているのはこの 2 種類のみ |
+| ログイン名 | `id -un` と `echo "$USER"` | `flake.nix` は `USER` を Home Manager の構成名とユーザー名に使う。両方の結果が一致することを確認する |
+| ホームディレクトリ | `echo "$HOME"` | `flake.nix` の `homeDirectory` は `/home/${username}`。実際のパスが異なる場合はこの値を変更する |
+| Podman のソケット | `id -u` と `echo "$XDG_RUNTIME_DIR"` | `home.nix` の `DOCKER_HOST` は UID `1000` を想定。異なる場合は [Podman](#podman) を参照 |
+
+flake の評価時に `USER` や Git 用の環境変数を読み取るには `--impure` が必要だ。mise のタスクにはこのオプションを指定してある。
+
+Home Manager は `~/.bash_profile`、`~/.bashrc`、`~/.config/git/config`、`~/.config/gh/config.yml`、`~/.config/nix/nix.conf`、`~/.local/bin/docker` などを管理する。初回適用前に既存ファイルの内容を確認し、競合するファイルはバックアップして移動する。
 
 ## 初回セットアップ
 
-WSL で systemd が有効になっていることを確認する。
+WSL で systemd のユーザーマネージャーに接続できることを確認する。次のコマンドでバージョンが表示されればよい。
 
 ```bash
-systemctl list-unit-files --type=service >/dev/null && echo "systemd: OK"
+systemctl --user show --property=Version --value
 ```
 
 以下は Determinate Nix のインストール例である。
@@ -63,10 +73,12 @@ curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix 
 . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 ```
 
-このリポジトリを `~/.config/home-manager` に配置し、初回だけ `nix run` で Home Manager の設定を適用する。
+このリポジトリを `~/.config/home-manager` に配置し、初回だけ `nix run` で Home Manager の設定を適用する。Git の氏名とメールアドレスは自分のものに置き換える。`~/.gitconfig` などで設定済みなら `export` の 2 行は省略できる。
 
 ```bash
 cd ~/.config/home-manager
+export GIT_USER_NAME='山田 太郎'
+export GIT_USER_EMAIL='taro@example.com'
 nix run github:nix-community/home-manager/master -- switch --flake ".#$USER" --impure
 ```
 
@@ -91,6 +103,8 @@ mise -C ~/.config/home-manager run switch
 | tmux | 新しいセッションで Nushell を起動する |
 | Docker との互換性 | Podman を呼び出すエイリアスとラッパー |
 | Nix の substituter | `rstats-on-nix.cachix.org` |
+
+`home.nix` の `extra-trusted-public-keys` は上記の Cachix キャッシュの署名を検証する公開鍵である。
 
 ## プロジェクトごとの開発環境
 
@@ -156,7 +170,36 @@ Nix shell の状態は次の記号で示す。
 
 ## Git
 
-Git の設定は [home.nix](./home.nix) の `programs.git` で管理する。主なエイリアスは次のとおりだ。
+### 氏名とメールアドレス
+
+[home.nix](./home.nix) の `programs.git` は、設定を適用するたびに `GIT_USER_NAME` を `user.name`、`GIT_USER_EMAIL` を `user.email` に反映する。未設定または空文字の項目は Home Manager の Git 設定から外れるため、`~/.gitconfig` などの設定が使われる。
+
+`mise run switch` や `mise run update` で毎回同じ値を使うには、リポジトリのルートに Git 管理対象外の `mise.local.toml` を作成する。
+
+```toml
+[env]
+GIT_USER_NAME = "山田 太郎"
+GIT_USER_EMAIL = "taro@example.com"
+```
+
+`~/.gitconfig` に同じ項目がある場合は、そちらが優先される。コミット先のリポジトリで次のコマンドを実行すると、設定元と実際に使われる作成者・コミッターの情報を確認できる。
+
+```bash
+git config --show-origin --get user.name
+git config --show-origin --get user.email
+git var GIT_AUTHOR_IDENT
+git var GIT_COMMITTER_IDENT
+```
+
+### 個人情報の扱い
+
+- `mise.local.toml` は `.gitignore` で除外している。環境変数で指定した氏名とメールアドレスは生成される Git 設定と Nix ストアに含まれる。Nix ストアに含めたくない場合は両変数を設定せず、`~/.gitconfig` で管理する。
+- コミットには作成者とコミッターの氏名・メールアドレスが記録される。公開用の名義を使う場合は、コミット前に対象リポジトリで `git config --local user.name` と `git config --local user.email` に値を指定する。後から設定を変更しても、作成済みのコミットには反映されない。
+- 上記の確認コマンドの出力や Starship のプロンプトには個人情報や作業パスが表示されることがある。ログや画面を共有する前に確認する。
+
+### エイリアスと GitHub 認証
+
+主なエイリアスは次のとおりだ。
 
 ```text
 st = status -sb
@@ -172,9 +215,6 @@ GitHub と Gist の HTTPS 認証には `programs.gh` で設定した GitHub CLI 
 Git の認証連携は Home Manager が設定するため、`gh auth setup-git` は不要だ。
 認証トークンは GitHub CLI に管理させ、`home.nix` には書かない。
 
-既存の `~/.gitconfig` に同じ設定がある場合は、必要な設定を `home.nix` に移してから重複を取り除く。
-初回適用時に `~/.config/gh/config.yml` が既にある場合は、事前にバックアップして移動する。
-
 ## Podman
 
 Podman はルートレスモードでの利用を前提とする。Docker との互換性を保つために次の設定を使う。
@@ -182,12 +222,21 @@ Podman はルートレスモードでの利用を前提とする。Docker との
 - `alias docker=podman`
 - Podman を呼び出すラッパー `~/.local/bin/docker`
 - systemd のユーザーユニット `podman.socket` と `podman.service`
-- `DOCKER_HOST=unix:///run/user/1000/podman/podman.sock`
+- コンテナイメージの検索先は `docker.io`
 
-`DOCKER_HOST` のパスに含まれる `1000` はユーザー ID である。必要に応じて次のコマンドで自分のユーザー ID が `1000` かどうかを確認する。
+systemd の `podman.socket` はユーザーごとの実行時ディレクトリで待ち受ける（`%t/podman/podman.sock`）。一方、[home.nix](./home.nix) の `shellVariables.DOCKER_HOST` は `unix:///run/user/1000/podman/podman.sock` に固定されている。
+
+WSL の Bash で次のコマンドを実行し、表示された値が異なる場合は `DOCKER_HOST` をその値に変更する。何も表示されない場合は、先に [systemd の動作](#初回セットアップ) を確認する。
 
 ```bash
-id -u
+test -n "$XDG_RUNTIME_DIR" && printf 'unix://%s/podman/podman.sock\n' "${XDG_RUNTIME_DIR%/}"
+```
+
+適用後、新しい Nushell でソケットの状態と接続先を確認する。
+
+```nu
+systemctl --user is-active podman.socket
+echo $env.DOCKER_HOST
 ```
 
 ## 日常運用

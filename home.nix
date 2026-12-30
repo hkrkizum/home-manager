@@ -98,8 +98,10 @@ in
     enable = true;
 
     settings = {
-      user.name = "Home Manager Config Author";
-      user.email = "author@example.invalid";
+      user = lib.filterAttrs (_: value: value != "") {
+        name = builtins.getEnv "GIT_USER_NAME";
+        email = builtins.getEnv "GIT_USER_EMAIL";
+      };
 
       init.defaultBranch = "main";
       pull.rebase = false;
